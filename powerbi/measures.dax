@@ -1,0 +1,8 @@
+Revenue = SUMX(transactions, transactions[quantity] * transactions[unit_price])
+Profit = SUMX(transactions, transactions[quantity] * (transactions[unit_price] - transactions[unit_cost]))
+Margin % = DIVIDE([Profit], [Revenue])
+Orders = DISTINCTCOUNT(transactions[order_id])
+AOV = DIVIDE([Revenue], [Orders])
+Customers = DISTINCTCOUNT(transactions[customer_id])
+Revenue YoY % = VAR prev = CALCULATE([Revenue], SAMEPERIODLASTYEAR('Calendar'[Date])) RETURN DIVIDE([Revenue] - prev, prev)
+Repeat Rate % = DIVIDE(COUNTROWS(FILTER(VALUES(transactions[customer_id]), [Orders] > 1)), [Customers])
