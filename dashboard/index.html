@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Store analytics</title>
+<style>
+:root{--bg:#f3f6f8;--ink:#14263d;--line:#c9d3dd;--a:#1d5fd1;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101c2c;--ink:#e8eef6;--line:#31445e;--a:#6da2ff;color-scheme:dark}}
+body{font:15px system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:1000px;margin:auto;padding:20px}
+select,input{font:inherit;margin:0 8px 8px 0;padding:4px}
+h2{font-size:18px;border-top:1px solid var(--line);padding-top:16px;margin-top:28px}
+#kpis{display:flex;flex-wrap:wrap;gap:32px}#kpis b{display:block;font-size:30px}
+#trend{display:flex;align-items:flex-end;gap:3px;height:200px}
+#trend i{flex:1;background:var(--a);height:0;transition:height .6s}
+.row{display:grid;grid-template-columns:150px 1fr 100px;gap:8px;margin:4px 0}
+.row i{background:var(--a);width:0;transition:width .6s}
+.wide{overflow-x:auto}td,th{padding:4px 7px;text-align:right;border-bottom:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<h1>Store analytics</h1>
+<div>
+<select id="country" aria-label="Country"><option value="">All countries<option>India<option>USA<option>UK<option>Germany</select>
+<select id="category" aria-label="Category"><option value="">All categories<option>Electronics<option>Home<option>Fashion<option>Beauty<option>Sports</select>
+<label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label>
+</div>
+<div id="kpis"></div>
+<h2>Monthly revenue</h2><div id="trend"></div><small id="range"></small>
+<h2>Top products</h2><div id="products"></div>
+<p><small>The sections below cover all data and ignore the filters.</small></p>
+<h2>Customer segments</h2><div class="wide"><table id="segments"></table></div>
+<h2>Cohort retention (%)</h2><div class="wide"><table id="cohorts"></table></div>
+<h2>Revenue forecast</h2><div class="wide"><table id="forecast"></table></div><p id="quality"></p>
+<script>
+const $ = id => document.getElementById(id), n = v => Math.round(v).toLocaleString();
+const grow = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+  document.querySelectorAll('[data-h]').forEach(e => e.style.height = e.dataset.h + '%');
+  document.querySelectorAll('[data-w]').forEach(e => e.style.width = e.dataset.w + '%');
+}));
+async function load() {
+  const q = new URLSearchParams(['country','category','from','to'].map(k => [k, $(k).value]));
+  const d = await (await fetch('/api/data?' + q)).json();
+  $('kpis').innerHTML = Object.entries(d.kpis).map(([k, v]) => `<div>${k}<b>${n(v)}</b></div>`).join('');
+  const max = Math.max(...d.months.map(m => m[1]), 1);
+  $('trend').innerHTML = d.months.map(([m, v]) => `<i title="${m}: ${n(v)}" data-h="${v / max * 100}"></i>`).join('');
+  $('range').textContent = d.months.length ? `${d.months[0][0]} to ${d.months.at(-1)[0]}` : 'No sales match. Widen the filters.';
+  $('products').innerHTML = d.products.map(([p, v]) => `<div class="row"><span>${p}</span><span><i style="display:block;height:100%" data-w="${v / d.products[0][1] * 100}"></i></span><span>${n(v)}</span></div>`).join('');
+  grow();
+}
+async function summary() {
+  const s = await (await fetch('/api/summary')).json();
+  $('segments').innerHTML = '<tr><th>Segment<th>Customers<th>Revenue<th>Avg churn risk</tr>' +
+    s.segments.map(x => `<tr><td>${x.segment}<td>${x.customers}<td>${n(x.revenue)}<td>${Math.round(x.risk * 100)}%`).join('');
+  $('cohorts').innerHTML = '<tr><th>Cohort' + [...Array(12).keys()].map(i => `<th>M${i}`).join('') +
+    s.cohorts.map(c => `<tr><td>${c.cohort}` + c.values.map(v => v == null ? '<td>' : `<td style="background:rgba(70,130,230,${v / 140})">${Math.round(v)}`).join('')).join('');
+  $('forecast').innerHTML = s.forecast.map(f => `<tr><td>${f.month}<td>${n(f.forecast)}`).join('');
+  const k = s.quality;
+  $('quality').textContent = `Holdout forecast error (MAPE): ${k.forecast_mape}% (last-value baseline: ${k.naive_mape}%). Churn model AUC: ${k.churn_auc}.`;
+}
+document.querySelectorAll('select,input').forEach(e => e.onchange = load);
+load(); summary();
+</script>
